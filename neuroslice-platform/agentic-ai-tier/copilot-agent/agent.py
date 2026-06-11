@@ -2,19 +2,28 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
+import sys
 from typing import Any, AsyncIterator, Dict, Optional
 
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain_community.chat_message_histories import RedisChatMessageHistory
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables.history import RunnableWithMessageHistory
+from langchain_core.tools import tool
 
 from tools import fetch_influx_kpis, fetch_redis_state
 
 try:
     from langchain_ollama import ChatOllama
-except Exception:  # pragma: no cover - dependency fallback
-    ChatOllama = None  # type: ignore
+except ModuleNotFoundError as exc:  # pragma: no cover - import contract
+    raise RuntimeError("langchain-ollama is required. Install langchain-ollama==0.3.x.") from exc
+
+try:
+    from shared.service_diagnostics import check_influx_health, check_redis_health
+except ModuleNotFoundError:  # local execution from copilot-agent/
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from shared.service_diagnostics import check_influx_health, check_redis_health
 
 logger = logging.getLogger(__name__)
 
@@ -66,15 +75,22 @@ class OllamaTimeoutError(OllamaConnectionError):
 class CopilotAgentService:
     def __init__(self) -> None:
         self._tools = [fetch_influx_kpis, fetch_redis_state]
-        self._model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b-instruct")
+        self._model = os.getenv("COPILOT_OLLAMA_MODEL", os.getenv("OLLAMA_MODEL", "qwen2.5:7b-instruct"))
         self._base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
         self._redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        self._timeout_seconds = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "60"))
+        self._timeout_seconds = float(
+            os.getenv("COPILOT_OLLAMA_TIMEOUT_SECONDS", os.getenv("OLLAMA_TIMEOUT_SECONDS", "60"))
+        )
         self._max_iterations = int(os.getenv("COPILOT_AGENT_MAX_ITERATIONS", "8"))
         self._redis_ttl_seconds = int(os.getenv("COPILOT_HISTORY_TTL_SECONDS", "86400"))
 
         self._executor_with_history: Optional[RunnableWithMessageHistory] = None
         self._initialization_error: Optional[Exception] = None
+        self._ollama_ready = False
+        self._redis_ready = False
+        self._influx_ready = False
+        self._model_ready = False
+        self._last_error: Optional[str] = None
         self._initialize_agent_executor()
 
     def _initialize_agent_executor(self) -> None:
@@ -98,14 +114,13 @@ class CopilotAgentService:
                 self._model,
                 self._base_url,
             )
+            self._initialization_error = None
         except Exception as exc:
             logger.exception("Failed to initialize Copilot agent: %s", exc)
             self._initialization_error = exc
             self._executor_with_history = None
 
     def _build_chat_ollama_llm(self) -> Any:
-        if ChatOllama is None:
-            raise RuntimeError("langchain_ollama is not installed. Install langchain-ollama and rebuild image.")
         try:
             return ChatOllama(
                 base_url=self._base_url,
@@ -121,6 +136,64 @@ class CopilotAgentService:
                 num_ctx=32768,
                 temperature=0.0,
             )
+
+    def startup_check(self) -> None:
+        if self._executor_with_history is None or self._initialization_error is not None:
+            self._initialize_agent_executor()
+        self.refresh_dependency_health()
+        self._model_ready = self._verify_model_readiness()
+        self._ollama_ready = self.verify_tool_calling()
+        if not self._ollama_ready and self._last_error is None:
+            self._last_error = "Ollama tool-calling self-test failed."
+        else:
+            self._set_last_error(None)
+
+    def refresh_dependency_health(self) -> None:
+        self._influx_ready, influx_error = check_influx_health()
+        self._redis_ready, redis_error = check_redis_health()
+        self._set_last_error(influx_error or redis_error)
+
+    def _verify_model_readiness(self) -> bool:
+        if self._initialization_error is not None:
+            self._set_last_error(str(self._initialization_error))
+            return False
+        try:
+            response = self._build_chat_ollama_llm().invoke("Reply with READY.")
+            content = str(getattr(response, "content", response)).strip().lower()
+            self._set_last_error(None)
+            return "ready" in content
+        except Exception as exc:  # noqa: BLE001
+            self._set_last_error(str(exc))
+            logger.warning("Copilot model readiness check failed: %s", exc)
+            return False
+
+    def verify_tool_calling(self) -> bool:
+        if self._initialization_error is not None:
+            self._set_last_error(str(self._initialization_error))
+            return False
+
+        @tool
+        def dummy_health_tool(value: str) -> str:
+            """Return the supplied readiness value."""
+            return value
+
+        try:
+            llm = self._build_chat_ollama_llm()
+            bound = llm.bind_tools([dummy_health_tool])
+            response = bound.invoke(
+                "Call dummy_health_tool exactly once with value='ready'. Do not answer directly."
+            )
+            tool_calls = getattr(response, "tool_calls", None) or []
+            ready = any(str(call.get("name") or "") == "dummy_health_tool" for call in tool_calls if isinstance(call, dict))
+            if not ready:
+                self._set_last_error("Ollama tool-calling self-test did not produce the expected tool call.")
+            else:
+                self._set_last_error(None)
+            return ready
+        except Exception as exc:  # noqa: BLE001
+            self._set_last_error(str(exc))
+            logger.warning("Copilot tool-calling self-test failed: %s", exc)
+            return False
 
     def _build_executor(self, llm: Any) -> AgentExecutor:
         prompt = ChatPromptTemplate.from_messages(
@@ -177,10 +250,16 @@ class CopilotAgentService:
         if not normalized_session_id:
             raise ValueError("session_id cannot be empty")
 
+        if not self._ollama_ready or not self._model_ready:
+            self.startup_check()
         if self._initialization_error is not None:
             raise self._map_ollama_error(self._initialization_error, stage="initialization")
         if self._executor_with_history is None:
             raise CopilotAgentError("Copilot agent executor is unavailable.")
+        if not self._ollama_ready or not self._model_ready:
+            raise CopilotAgentError(
+                f"Copilot startup verification failed. model_ready={self._model_ready} ollama_ready={self._ollama_ready}."
+            )
 
         emitted_any_token = False
         final_text_fallback = ""
@@ -297,3 +376,21 @@ class CopilotAgentService:
                 messages.append(text)
             cursor = cursor.__cause__ or cursor.__context__
         return " | ".join(messages) if messages else exc.__class__.__name__
+
+    def health_snapshot(self, service_name: str) -> Dict[str, Any]:
+        status = "ok" if all((self._ollama_ready, self._redis_ready, self._influx_ready, self._model_ready)) else "degraded"
+        return {
+            "status": status,
+            "service": service_name,
+            "ollama_ready": self._ollama_ready,
+            "redis_ready": self._redis_ready,
+            "influx_ready": self._influx_ready,
+            "model_ready": self._model_ready,
+            "error": self._last_error,
+        }
+
+    def _set_last_error(self, error: Optional[str]) -> None:
+        if error:
+            self._last_error = error
+        elif all((self._ollama_ready, self._redis_ready, self._influx_ready, self._model_ready)):
+            self._last_error = None

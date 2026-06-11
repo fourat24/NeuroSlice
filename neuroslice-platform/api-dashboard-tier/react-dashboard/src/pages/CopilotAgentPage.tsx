@@ -4,12 +4,18 @@ import { Bot, RotateCcw, Send, Sparkles, User } from "lucide-react";
 import axios from "axios";
 
 import { agentApi, type CopilotQueryResponse } from "@/api/agentApi";
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import { usePageTitle } from "@/hooks/usePageTitle";
+
+/* ─── colour tokens matching ORION HTML spec ─── */
+const C_PRIMARY   = "#E5C38E";
+const C_SECONDARY = "#AACBE5";
+const C_SURFACE   = "rgba(36,31,27,0.72)";
+const C_BORDER    = "rgba(255,255,255,0.06)";
+const C_MUTED     = "#998F82";
+const C_INK       = "#EBE0DA";
 
 interface ChatMessage {
   id: string;
@@ -143,14 +149,41 @@ export function CopilotAgentPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Agentic AI"
-        title="Copilot Agent"
-        description="NOC conversational assistant. The copilot queries InfluxDB telemetry, Redis live state, and AIOps outputs before answering. Conversation memory is tied to your session."
-      />
+    <div className="space-y-8">
+      {/* ── Header ── */}
+      <div
+        className="flex flex-col gap-4 border-b pb-6 md:flex-row md:items-end md:justify-between"
+        style={{ borderColor: C_BORDER }}
+      >
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.28em]" style={{ color: C_SECONDARY }}>
+            Agentic AI
+          </p>
+          <h1 className="mt-2 text-4xl font-semibold tracking-tight" style={{ color: C_PRIMARY }}>
+            Copilot Agent
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6" style={{ color: C_MUTED }}>
+            NOC conversational assistant. The copilot queries InfluxDB telemetry, Redis live state, and AIOps outputs
+            before answering. Conversation memory is tied to your session.
+          </p>
+        </div>
+        <span
+          className="flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium self-start"
+          style={{ borderColor: "rgba(229,195,142,0.3)", background: "rgba(229,195,142,0.08)", color: "#fde68a" }}
+        >
+          <Bot size={12} />
+          AI Copilot Active
+        </span>
+      </div>
 
-      <Card className="flex h-[640px] flex-col">
+      {/* ── Chat window ── */}
+      <div
+        className="relative overflow-hidden rounded-2xl border flex h-[640px] flex-col"
+        style={{ background: C_SURFACE, borderColor: C_BORDER }}
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+
+        {/* Messages scroll area */}
         <div ref={scrollRef} className="flex-1 space-y-4 overflow-auto p-6">
           {messages.map((message) => (
             <ChatBubble key={message.id} message={message} />
@@ -160,7 +193,7 @@ export function CopilotAgentPage() {
               message={{
                 id: "pending",
                 role: "assistant",
-                content: "Analysis in progress... (Influx + Redis + Ollama query)",
+                content: "Analysis in progress… (Influx + Redis + Ollama query)",
                 createdAt: Date.now(),
               }}
               pulsing
@@ -168,7 +201,12 @@ export function CopilotAgentPage() {
           ) : null}
         </div>
 
-        <form className="border-t border-border p-4" onSubmit={handleSubmit}>
+        {/* Input bar */}
+        <form
+          className="border-t p-4"
+          style={{ borderColor: C_BORDER }}
+          onSubmit={handleSubmit}
+        >
           <div className="flex items-end gap-3">
             <Input
               placeholder="Ask a question (e.g., status of slice-embb-01-02 over 30 min)"
@@ -186,11 +224,11 @@ export function CopilotAgentPage() {
               Send
             </Button>
           </div>
-          <p className="mt-2 text-xs text-mutedText">
-            Session: <span className="font-mono text-slate-300">{sessionId}</span>
+          <p className="mt-2 text-xs" style={{ color: C_MUTED }}>
+            Session: <span className="font-mono" style={{ color: C_INK }}>{sessionId}</span>
           </p>
         </form>
-      </Card>
+      </div>
     </div>
   );
 }
@@ -200,27 +238,30 @@ function ChatBubble({ message, pulsing }: { message: ChatMessage; pulsing?: bool
   const isError = message.role === "error";
 
   const wrapperAlign = isUser ? "justify-end" : "justify-start";
-  const bubbleStyles = isUser
-    ? "bg-accent text-[#0D0906]"
-    : isError
-      ? "border border-red-500/40 bg-red-500/10 text-red-200"
-      : "border border-border bg-cardAlt text-slate-100";
   const Icon = isUser ? User : isError ? Sparkles : Bot;
+
+  const bubbleStyle = isUser
+    ? { background: "#E5C38E", color: "#0D0906" }
+    : isError
+      ? { border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.08)", color: "#fca5a5" }
+      : { border: `1px solid ${C_BORDER}`, background: "rgba(255,255,255,0.03)", color: C_INK };
+
+  const iconStyle = isUser
+    ? { background: "rgba(229,195,142,0.8)", color: "#0D0906" }
+    : { background: "rgba(229,195,142,0.08)", color: "#E5C38E" };
 
   return (
     <div className={`flex ${wrapperAlign}`}>
       <div className={`flex max-w-[85%] gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
         <div
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${
-            isUser ? "bg-accent/80 text-[#0D0906]" : "bg-accentSoft text-accent"
-          }`}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl"
+          style={iconStyle}
         >
           <Icon size={16} />
         </div>
         <div
-          className={`whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 shadow-panel ${bubbleStyles} ${
-            pulsing ? "animate-pulse" : ""
-          }`}
+          className={`whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 ${pulsing ? "animate-pulse" : ""}`}
+          style={bubbleStyle}
         >
           {message.content}
         </div>

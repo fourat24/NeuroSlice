@@ -6,6 +6,12 @@ import { getDriftEvents, getDriftStatus, triggerDriftCheck } from "@/api/control
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/cn";
 
+function fmtDateTime(value?: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+
 export default function DriftMonitorPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -101,7 +107,7 @@ export default function DriftMonitorPage() {
                 <p className="mb-1 text-xs text-slate-500">Last Drift Trigger</p>
                 <p className="text-sm text-slate-300">
                   {driftStatus?.last_trigger_time
-                    ? new Date(driftStatus.last_trigger_time).toLocaleString()
+                    ? fmtDateTime(driftStatus.last_trigger_time)
                     : "Never"}
                 </p>
               </div>
@@ -149,7 +155,7 @@ export default function DriftMonitorPage() {
                   <tbody className="divide-y divide-white/5">
                     {(driftEvents?.items ?? []).map((event, idx) => (
                       <tr key={`${event.timestamp}-${idx}`}>
-                        <td className="px-4 py-2 font-mono">{new Date(event.timestamp).toLocaleString()}</td>
+                        <td className="px-4 py-2 font-mono">{fmtDateTime(event.timestamp)}</td>
                         <td className="px-4 py-2">{event.anomaly_count}</td>
                         <td className="px-4 py-2">
                           {event.pipeline_triggered ? (

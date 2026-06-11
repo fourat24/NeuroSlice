@@ -386,9 +386,12 @@ async def _publish_drift_event(r: aioredis.Redis, model_name: str, anomaly_count
 
 
 async def _save_model_status(r: aioredis.Redis, model_name: str, status: dict[str, Any]) -> None:
+    # Stamp each snapshot so the current status and the rolling event log always
+    # expose a parseable ISO ``timestamp`` (consumed by the Control Actions UI).
+    snapshot = {**status, "timestamp": _now_iso()}
     try:
-        await r.set(_status_key(model_name), json.dumps(status))
-        await r.lpush(_DRIFT_EVENTS_LOG_KEY, json.dumps(status))
+        await r.set(_status_key(model_name), json.dumps(snapshot))
+        await r.lpush(_DRIFT_EVENTS_LOG_KEY, json.dumps({"event_type": "drift_status", **snapshot}))
         await r.ltrim(_DRIFT_EVENTS_LOG_KEY, 0, 99)
     except Exception as exc:
         logger.warning("Could not save drift status for %s: %s", model_name, exc)

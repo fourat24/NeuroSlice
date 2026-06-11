@@ -8,7 +8,7 @@ from sse_starlette.sse import EventSourceResponse
 import uvicorn
 
 from agent import CopilotAgentError, CopilotAgentService, OllamaConnectionError, OllamaTimeoutError
-from models import CopilotQueryRequest, CopilotQueryResponse, SSEErrorPayload
+from models import CopilotQueryRequest, CopilotQueryResponse, SSEErrorPayload, ServiceHealthResponse
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s %(message)s")
@@ -22,13 +22,19 @@ app = FastAPI(
 agent_service = CopilotAgentService()
 
 
+@app.on_event("startup")
+def startup_event() -> None:
+    agent_service.startup_check()
+
+
 def _sse_event(event: str, data: str) -> Dict[str, str]:
     return {"event": event, "data": data}
 
 
-@app.get("/health")
-def health() -> Dict[str, str]:
-    return {"status": "ok", "service": "copilot-agent"}
+@app.get("/health", response_model=ServiceHealthResponse)
+def health() -> Dict[str, object]:
+    agent_service.refresh_dependency_health()
+    return agent_service.health_snapshot(service_name="copilot-agent")
 
 
 @app.post("/copilot/query")

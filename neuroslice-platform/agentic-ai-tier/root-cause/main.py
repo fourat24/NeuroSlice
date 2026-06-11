@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-import json
 import logging
-from typing import Any, Dict
+from typing import Dict
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 import uvicorn
 
 from agent import RCAAgentError, RCAAgentService
-from models import ManualScanRequest, ManualScanResponse, RCAErrorResponse
-from tools import fetch_influx_kpis_raw, fetch_redis_state_raw
+from models import ManualScanRequest, ManualScanResponse, RCAErrorResponse, ServiceHealthResponse
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s %(message)s")
@@ -18,33 +16,15 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelna
 app = FastAPI(
     title="NeuroSlice Root Cause Agent",
     version="1.0.0",
-    description="Manual RCA scanning service powered by LangChain + Ollama",
+    description="Manual RCA scanning service powered by a deterministic pipeline and Ollama summarization.",
 )
 
 agent_service = RCAAgentService()
 
 
-def _serialize_time_range(time_range: Dict[str, str]) -> str:
-    return json.dumps(time_range, separators=(",", ":"), ensure_ascii=True)
-
-
-def _collect_raw_diagnostics(slice_id: str, time_range: Dict[str, str]) -> Dict[str, Any]:
-    serialized_range = _serialize_time_range(time_range)
-    diagnostics: Dict[str, Any] = {"slice_id": slice_id, "time_range": time_range}
-
-    try:
-        diagnostics["influx"] = fetch_influx_kpis_raw(slice_id=slice_id, time_range=serialized_range)
-    except Exception as exc:
-        logger.exception("Failed to fetch Influx diagnostics: %s", exc)
-        diagnostics["influx_error"] = str(exc)
-
-    try:
-        diagnostics["redis"] = fetch_redis_state_raw(slice_id=slice_id)
-    except Exception as exc:
-        logger.exception("Failed to fetch Redis diagnostics: %s", exc)
-        diagnostics["redis_error"] = str(exc)
-
-    return diagnostics
+@app.on_event("startup")
+def startup_event() -> None:
+    agent_service.startup_check()
 
 
 @app.exception_handler(RCAAgentError)
@@ -71,9 +51,10 @@ async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=500, content=payload.model_dump(exclude_none=True))
 
 
-@app.get("/health")
-def health() -> Dict[str, str]:
-    return {"status": "ok", "service": "root-cause-agent"}
+@app.get("/health", response_model=ServiceHealthResponse)
+def health() -> Dict[str, object]:
+    agent_service.refresh_dependency_health()
+    return agent_service.health_snapshot(service_name="root-cause-service")
 
 
 @app.post(
@@ -85,11 +66,6 @@ def health() -> Dict[str, str]:
     },
 )
 def manual_scan(request: ManualScanRequest) -> ManualScanResponse:
-    diagnostics = _collect_raw_diagnostics(
-        slice_id=request.slice_id,
-        time_range=request.time_range.model_dump(),
-    )
-
     try:
         return agent_service.analyze_manual_scan(
             slice_id=request.slice_id,
@@ -97,13 +73,7 @@ def manual_scan(request: ManualScanRequest) -> ManualScanResponse:
             time_range=request.time_range.model_dump(),
         )
     except RCAAgentError as exc:
-        merged_diagnostics = dict(diagnostics)
-        merged_diagnostics.update(exc.diagnostics or {})
-        raise RCAAgentError(
-            message=exc.message,
-            diagnostics=merged_diagnostics,
-            raw_output=exc.raw_output,
-        ) from exc
+        raise exc
     except HTTPException:
         raise
     except Exception as exc:

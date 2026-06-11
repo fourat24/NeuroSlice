@@ -92,6 +92,9 @@ def test_drift_read_write_roles_are_split(monkeypatch) -> None:
     def fake_proxy_get(_: str):
         return JSONResponse({"ok": True})
 
+    def fake_proxy_get_json(_: str):
+        return {"ok": True}
+
     def fake_proxy_post(_: str, body: dict | None = None):
         _ = body
         return JSONResponse({"triggered": True})
@@ -99,6 +102,7 @@ def test_drift_read_write_roles_are_split(monkeypatch) -> None:
     app = main.app
     app.dependency_overrides[get_current_user] = override_user
     monkeypatch.setattr(main, "_proxy_get", fake_proxy_get)
+    monkeypatch.setattr(main, "_proxy_get_json", fake_proxy_get_json)
     monkeypatch.setattr(main, "_proxy_post", fake_proxy_post)
 
     with TestClient(app) as client:

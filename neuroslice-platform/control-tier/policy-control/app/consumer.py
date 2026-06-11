@@ -37,7 +37,12 @@ class PolicyConsumer:
 
         while self._running:
             try:
-                messages = read_group(
+                # read_group performs a *blocking* XREADGROUP (block=block_ms) on a
+                # synchronous redis client. Running it directly on the asyncio event
+                # loop freezes uvicorn (the HTTP server never finishes startup and
+                # refuses connections), so offload it to a worker thread.
+                messages = await asyncio.to_thread(
+                    read_group,
                     self.redis,
                     self.cfg.input_stream,
                     self.cfg.consumer_group,

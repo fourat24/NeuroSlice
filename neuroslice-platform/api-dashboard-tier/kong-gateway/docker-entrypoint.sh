@@ -37,4 +37,3 @@ echo "[neuroslice-entrypoint] kong.yml generated from template."
 
 # Hand off to the official Kong Docker entrypoint with the original CMD args.
 exec /docker-entrypoint.sh "$@"
-

@@ -40,9 +40,6 @@ const MlopsPromotionsPage = lazy(() =>
 const MlopsMonitoringPage = lazy(() =>
   import("@/pages/mlops/MlopsMonitoringPage").then((m) => ({ default: m.MlopsMonitoringPage })),
 );
-const MlopsOperationsPage = lazy(() =>
-  import("@/pages/mlops/MlopsOperationsPage").then((m) => ({ default: m.MlopsOperationsPage })),
-);
 const MlopsOrchestrationPage = lazy(() =>
   import("@/pages/mlops/MlopsOrchestrationPage").then((m) => ({ default: m.MlopsOrchestrationPage })),
 );
@@ -186,7 +183,6 @@ export const router = createBrowserRouter([
                   { path: "runs", element: withSuspense(<MlopsRunsPage />) },
                   { path: "artifacts", element: withSuspense(<MlopsArtifactsPage />) },
                   { path: "promotions", element: withSuspense(<MlopsPromotionsPage />) },
-                  { path: "operations", element: withSuspense(<MlopsOperationsPage />) },
                   { path: "monitoring", element: withSuspense(<MlopsMonitoringPage />) },
                   { path: "drift", element: withSuspense(<MlopsDriftPage />) },
                   { path: "requests", element: withSuspense(<MlopsRequestsPage />) },

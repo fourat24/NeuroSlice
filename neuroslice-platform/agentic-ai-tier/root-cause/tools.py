@@ -23,8 +23,12 @@ except ModuleNotFoundError:  # local execution from root-cause/
 logger = logging.getLogger(__name__)
 
 
-def fetch_influx_kpis_raw(slice_id: Optional[str] = None, time_range: Any = None) -> Dict[str, Any]:
-    return _fetch_influx_kpis_raw(slice_id=slice_id or "", time_range=time_range)
+def fetch_influx_kpis_raw(
+    slice_id: Optional[str] = None,
+    time_range: Any = None,
+    domain: Optional[str] = None,
+) -> Dict[str, Any]:
+    return _fetch_influx_kpis_raw(slice_id=slice_id or "", time_range=time_range, domain=domain)
 
 
 def fetch_redis_state_raw(slice_id: Optional[str] = None) -> Dict[str, Any]:
@@ -35,6 +39,7 @@ def fetch_redis_state_raw(slice_id: Optional[str] = None) -> Dict[str, Any]:
 def fetch_influx_kpis(
     slice_id: Optional[str] = None,
     time_range: Optional[str] = None,
+    domain: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Fetch compact, aggregated telemetry/fault evidence for a slice from real InfluxDB.
@@ -42,7 +47,7 @@ def fetch_influx_kpis(
     Pass null for time_range to use the default 30-minute window.
     """
     try:
-        return fetch_influx_kpis_raw(slice_id=slice_id, time_range=time_range)
+        return fetch_influx_kpis_raw(slice_id=slice_id, time_range=time_range, domain=domain)
     except Exception as exc:  # pragma: no cover - final defensive guard
         logger.exception("fetch_influx_kpis failed: %s", exc)
         return {

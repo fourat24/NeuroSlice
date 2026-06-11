@@ -48,7 +48,11 @@ class AlertConsumer:
 
         while self._running:
             try:
-                messages = read_group(
+                # Blocking XREADGROUP (block=block_ms) on a synchronous redis client:
+                # run it in a worker thread so it never freezes the asyncio event loop
+                # (which would stop uvicorn from completing startup / serving HTTP).
+                messages = await asyncio.to_thread(
+                    read_group,
                     self.redis,
                     self.cfg.input_streams,
                     self.cfg.consumer_group,

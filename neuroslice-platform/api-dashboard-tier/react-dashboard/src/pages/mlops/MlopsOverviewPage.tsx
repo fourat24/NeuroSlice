@@ -2,11 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity, CheckCircle2, AlertTriangle, Database, Layers } from "lucide-react";
 
 import { getMlopsOverview } from "@/api/mlopsApi";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { healthClassName, healthLabel } from "./mlopsHelpers";
+
+/* ─── colour tokens matching ORION HTML spec ─── */
+const C_PRIMARY   = "#E5C38E";
+const C_SECONDARY = "#AACBE5";
+const C_SURFACE   = "rgba(36,31,27,0.72)";
+const C_BORDER    = "rgba(255,255,255,0.06)";
+const C_MUTED     = "#998F82";
+const C_INK       = "#EBE0DA";
 
 export function MlopsOverviewPage() {
   usePageTitle("MLOps - Overview");
@@ -14,7 +21,14 @@ export function MlopsOverviewPage() {
   const overviewQuery = useQuery({ queryKey: ["mlops", "overview"], queryFn: getMlopsOverview });
 
   if (overviewQuery.isLoading) {
-    return <div className="py-10 text-sm text-mutedText">Loading MLOps overview...</div>;
+    return (
+      <div className="flex items-center justify-center py-24">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-amber-400/20 border-t-amber-400" />
+          <p className="text-sm" style={{ color: C_MUTED }}>Loading MLOps overview…</p>
+        </div>
+      </div>
+    );
   }
 
   if (overviewQuery.isError || !overviewQuery.data) {
@@ -61,37 +75,51 @@ export function MlopsOverviewPage() {
         />
       </section>
 
-      <Card className="p-5">
-        <div className="flex items-center justify-between">
+      {/* Data sources */}
+      <div
+        className="relative overflow-hidden rounded-2xl border p-6"
+        style={{ background: C_SURFACE, borderColor: C_BORDER }}
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+        <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 className="text-lg font-semibold text-white">Data sources</h3>
-            <p className="text-sm text-mutedText">
+            <h3 className="text-base font-semibold" style={{ color: C_INK }}>Data sources</h3>
+            <p className="mt-1 text-sm" style={{ color: C_MUTED }}>
               MLOps integration status on the dashboard-backend side.
             </p>
           </div>
-          <Database size={20} className="text-accent" />
+          <Database size={20} style={{ color: C_PRIMARY }} />
         </div>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-3">
           {Object.entries(data.sources).map(([key, value]) => (
-            <div key={key} className="rounded-2xl border border-border bg-cardAlt/70 p-4">
-              <div className="text-xs uppercase tracking-[0.22em] text-mutedText">{key}</div>
-              <div className="mt-1 text-sm text-slate-100">{value}</div>
+            <div
+              key={key}
+              className="rounded-2xl border p-4"
+              style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.02)" }}
+            >
+              <div className="text-xs uppercase tracking-[0.22em]" style={{ color: C_MUTED }}>{key}</div>
+              <div className="mt-1 text-sm" style={{ color: C_INK }}>{value}</div>
             </div>
           ))}
         </div>
-        <div className="mt-4 text-xs text-mutedText">
+        <div className="mt-4 text-xs" style={{ color: C_MUTED }}>
           Last snapshot: {data.generated_at ?? "unavailable"}
         </div>
-      </Card>
+      </div>
 
-      <Card className="p-5">
-        <h3 className="text-lg font-semibold text-white">Promoted models</h3>
-        <p className="text-sm text-mutedText">
+      {/* Promoted models table */}
+      <div
+        className="relative overflow-hidden rounded-2xl border p-6"
+        style={{ background: C_SURFACE, borderColor: C_BORDER }}
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+        <h3 className="text-base font-semibold mb-2" style={{ color: C_INK }}>Promoted models</h3>
+        <p className="text-sm mb-5" style={{ color: C_MUTED }}>
           Summary of metadata read from models/promoted/*/current/metadata.json.
         </p>
-        <div className="mt-4 overflow-x-auto">
+        <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase tracking-[0.22em] text-mutedText">
+            <thead className="text-[11px] uppercase tracking-[0.22em]" style={{ color: C_MUTED }}>
               <tr>
                 <th className="pb-3 pr-4">Deployment</th>
                 <th className="pb-3 pr-4">Model</th>
@@ -101,9 +129,9 @@ export function MlopsOverviewPage() {
                 <th className="pb-3 pr-4">Updated</th>
               </tr>
             </thead>
-            <tbody className="text-slate-100">
+            <tbody style={{ color: C_INK }}>
               {data.promoted_models.map((row) => (
-                <tr key={row.deployment_name} className="border-t border-border">
+                <tr key={row.deployment_name} className="border-t" style={{ borderColor: C_BORDER }}>
                   <td className="py-3 pr-4">{row.deployment_name}</td>
                   <td className="py-3 pr-4">{row.promoted?.model_name ?? row.registry?.model_name ?? "-"}</td>
                   <td className="py-3 pr-4">{row.promoted?.version ?? row.registry?.version ?? "-"}</td>
@@ -111,20 +139,20 @@ export function MlopsOverviewPage() {
                   <td className="py-3 pr-4">
                     <span className={healthClassName(row.health)}>{healthLabel(row.health)}</span>
                   </td>
-                  <td className="py-3 pr-4 text-mutedText">{row.promoted?.updated_at ?? "-"}</td>
+                  <td className="py-3 pr-4" style={{ color: C_MUTED }}>{row.promoted?.updated_at ?? "-"}</td>
                 </tr>
               ))}
-              {data.promoted_models.length === 0 ? (
+              {data.promoted_models.length === 0 && (
                 <tr>
-                  <td className="py-6 text-center text-mutedText" colSpan={6}>
+                  <td className="py-6 text-center" colSpan={6} style={{ color: C_MUTED }}>
                     No promoted model is currently available.
                   </td>
                 </tr>
-              ) : null}
+              )}
             </tbody>
           </table>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }

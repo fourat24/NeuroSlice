@@ -2621,11 +2621,111 @@ def patch_runtime_service(
 
 # ── Drift monitor proxy routes ─────────────────────────────────────────────────
 
+
+def _proxy_get_json(url: str) -> Any:
+    """GET JSON from an internal service, mapping connection failures to 5xx."""
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            r = client.get(url)
+            r.raise_for_status()
+            return r.json()
+    except httpx.ConnectError:
+        raise HTTPException(status_code=503, detail="Control service unavailable.")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+def _empty_drift_status() -> dict[str, Any]:
+    return {
+        "drift_detected": False,
+        "p_value": None,
+        "anomaly_count": 0,
+        "window_seconds": 0,
+        "threshold": 0,
+        "last_detection_time": None,
+        "last_trigger_time": None,
+        "pipeline_triggered": False,
+        "cooldown_active": False,
+        "pipeline_enabled": False,
+    }
+
+
+def _aggregate_drift_status(data: Any) -> dict[str, Any]:
+    """Collapse the drift-monitor's per-model status map into the single flat
+    summary the Control Actions drift card consumes.
+
+    The upstream ``/drift/status`` returns ``{model_name: {status...}}``; the
+    dashboard expects one aggregated status object.
+    """
+    if not isinstance(data, dict):
+        return _empty_drift_status()
+    # Already flat (defensive against upstream contract changes).
+    if "drift_detected" in data and "anomaly_count" in data:
+        return data
+
+    models = [m for m in data.values() if isinstance(m, dict)]
+    if not models:
+        return _empty_drift_status()
+
+    def _first_int(field: str) -> int:
+        for m in models:
+            value = m.get(field)
+            if value is not None:
+                try:
+                    return int(value)
+                except (TypeError, ValueError):
+                    continue
+        return 0
+
+    def _max_iso(field: str) -> str | None:
+        values = [str(m.get(field)) for m in models if m.get(field)]
+        return max(values) if values else None
+
+    return {
+        "drift_detected": any(bool(m.get("drift_detected")) for m in models),
+        "p_value": None,
+        "anomaly_count": max((_safe_int(m.get("anomaly_count")) for m in models), default=0),
+        "window_seconds": _first_int("window_seconds"),
+        "threshold": _first_int("threshold"),
+        "last_detection_time": _max_iso("last_detection_time"),
+        "last_trigger_time": _max_iso("last_trigger_time"),
+        "pipeline_triggered": any(bool(m.get("pipeline_triggered")) for m in models),
+        "cooldown_active": any(bool(m.get("cooldown_active")) for m in models),
+        "pipeline_enabled": any(bool(m.get("pipeline_enabled")) for m in models),
+    }
+
+
+def _safe_int(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _normalize_drift_event(item: dict[str, Any]) -> dict[str, Any]:
+    """Ensure each drift event carries a parseable ``timestamp`` and ``event_type``.
+
+    Older log entries were status snapshots that only recorded
+    ``last_detection_time`` / ``last_trigger_time``; fall back to those so the UI
+    never renders an "Invalid Date".
+    """
+    timestamp = (
+        item.get("timestamp")
+        or item.get("last_detection_time")
+        or item.get("last_trigger_time")
+    )
+    return {
+        **item,
+        "timestamp": timestamp,
+        "event_type": item.get("event_type") or "drift_status",
+    }
+
+
 @app.get("/controls/drift/status", tags=["controls"])
 def drift_status_proxy(
     _: Annotated[AuthenticatedPrincipal, Depends(require_roles(*drift_reader_roles))],
 ) -> Any:
-    return _proxy_get(f"{_get_drift_monitor_url()}/drift/status")
+    return _aggregate_drift_status(_proxy_get_json(f"{_get_drift_monitor_url()}/drift/status"))
 
 
 @app.get("/controls/drift/events", tags=["controls"])
@@ -2633,7 +2733,10 @@ def drift_events_proxy(
     _: Annotated[AuthenticatedPrincipal, Depends(require_roles(*drift_reader_roles))],
     limit: int = Query(default=20, ge=1, le=100),
 ) -> Any:
-    return _proxy_get(f"{_get_drift_monitor_url()}/drift/events?limit={limit}")
+    data = _proxy_get_json(f"{_get_drift_monitor_url()}/drift/events?limit={limit}")
+    items = data.get("items", []) if isinstance(data, dict) else []
+    normalized = [_normalize_drift_event(item) for item in items if isinstance(item, dict)]
+    return {"count": len(normalized), "items": normalized}
 
 
 @app.post("/controls/drift/trigger", tags=["controls"])

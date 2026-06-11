@@ -10,8 +10,6 @@ import {
   Scale,
 } from "lucide-react";
 
-import { PageHeader } from "@/components/layout/page-header";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import {
@@ -21,6 +19,14 @@ import {
   type XaiModelFigures,
   type FairnessMetrics,
 } from "@/api/mlopsApi";
+
+/* ─── colour tokens matching ORION HTML spec ─── */
+const C_PRIMARY   = "#E5C38E";
+const C_SECONDARY = "#AACBE5";
+const C_SURFACE   = "rgba(36,31,27,0.72)";
+const C_BORDER    = "rgba(255,255,255,0.06)";
+const C_MUTED     = "#998F82";
+const C_INK       = "#EBE0DA";
 
 // ---------------------------------------------------------------------------
 // Static metadata
@@ -39,14 +45,14 @@ const FIGURE_LABELS: Record<string, string> = {
 
 const MODEL_DISPLAY: Record<
   string,
-  { label: string; badge: string; color: string; icon: typeof Brain }
+  { label: string; badge: string; borderColor: string; bg: string; color: string; icon: typeof Brain }
 > = {
-  sla_5g:        { label: "SLA Adherence · 5G",          badge: "XGBoost · Binary",     color: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300", icon: ShieldCheck },
-  sla_6g:        { label: "SLA Adherence · 6G",          badge: "XGBoost · Binary",     color: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300", icon: ShieldCheck },
-  congestion_5g: { label: "Congestion Detection · 5G",   badge: "BiLSTM · Classifier",  color: "border-orange-500/30 bg-orange-500/10 text-orange-300",   icon: Brain },
-  congestion_6g: { label: "Congestion Forecasting · 6G", badge: "LSTM · Regression",    color: "border-amber-500/30 bg-amber-500/10 text-amber-300",      icon: Brain },
-  slice_type_5g: { label: "Slice Classification · 5G",   badge: "LightGBM · Multiclass",color: "border-sky-500/30 bg-sky-500/10 text-sky-300",            icon: GitBranch },
-  slice_type_6g: { label: "Slice Classification · 6G",   badge: "XGBoost · Multiclass", color: "border-violet-500/30 bg-violet-500/10 text-violet-300",   icon: GitBranch },
+  sla_5g:        { label: "SLA Adherence · 5G",          badge: "XGBoost · Binary",     borderColor: "rgba(52,211,153,0.25)", bg: "rgba(52,211,153,0.08)", color: "#86efac", icon: ShieldCheck },
+  sla_6g:        { label: "SLA Adherence · 6G",          badge: "XGBoost · Binary",     borderColor: "rgba(52,211,153,0.25)", bg: "rgba(52,211,153,0.08)", color: "#86efac", icon: ShieldCheck },
+  congestion_5g: { label: "Congestion Detection · 5G",   badge: "BiLSTM · Classifier",  borderColor: "rgba(251,146,60,0.25)", bg: "rgba(251,146,60,0.08)", color: "#fdba74", icon: Brain },
+  congestion_6g: { label: "Congestion Forecasting · 6G", badge: "LSTM · Regression",    borderColor: "rgba(229,195,142,0.25)", bg: "rgba(229,195,142,0.08)", color: "#E5C38E", icon: Brain },
+  slice_type_5g: { label: "Slice Classification · 5G",   badge: "LightGBM · Multiclass",borderColor: "rgba(170,203,229,0.25)", bg: "rgba(170,203,229,0.08)", color: "#AACBE5", icon: GitBranch },
+  slice_type_6g: { label: "Slice Classification · 6G",   badge: "XGBoost · Multiclass", borderColor: "rgba(167,139,250,0.25)", bg: "rgba(167,139,250,0.08)", color: "#c4b5fd", icon: GitBranch },
 };
 
 const FIGURE_ORDER = [
@@ -64,9 +70,7 @@ const FIGURE_ORDER = [
 // Colour scale: 0 → red, 0.5 → yellow, 1 → green  (HSL)
 // ---------------------------------------------------------------------------
 function metricColor(value: number): string {
-  // clamp
   const v = Math.max(0, Math.min(1, value));
-  // hue: 0 = red (0°), 1 = green (120°)
   const hue = Math.round(v * 120);
   return `hsl(${hue}, 72%, 42%)`;
 }
@@ -84,12 +88,17 @@ function FairnessHeatmap({ modelName }: { modelName: string }) {
   });
 
   if (query.isLoading) {
-    return <div className="h-28 animate-pulse rounded-xl bg-cardAlt" />;
+    return (
+      <div
+        className="h-28 animate-pulse rounded-xl border"
+        style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.02)" }}
+      />
+    );
   }
 
   if (query.isError || !query.data) {
     return (
-      <p className="text-xs text-mutedText italic">
+      <p className="text-xs italic" style={{ color: C_MUTED }}>
         Fairness metrics not available yet — re-train the model to generate them.
       </p>
     );
@@ -103,13 +112,13 @@ function FairnessHeatmap({ modelName }: { modelName: string }) {
   ];
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border">
+    <div className="overflow-x-auto rounded-xl border" style={{ borderColor: C_BORDER }}>
       <table className="w-full min-w-[320px] text-xs">
         <thead>
-          <tr className="border-b border-border bg-cardAlt/60">
-            <th className="px-3 py-2 text-left font-medium text-mutedText">Metric</th>
+          <tr className="border-b" style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.02)" }}>
+            <th className="px-3 py-2 text-left font-medium" style={{ color: C_MUTED }}>Metric</th>
             {classes.map((cls) => (
-              <th key={cls} className="px-3 py-2 text-center font-medium text-mutedText">
+              <th key={cls} className="px-3 py-2 text-center font-medium" style={{ color: C_MUTED }}>
                 {cls}
               </th>
             ))}
@@ -117,8 +126,8 @@ function FairnessHeatmap({ modelName }: { modelName: string }) {
         </thead>
         <tbody>
           {METRICS.map(({ key, label, values }) => (
-            <tr key={key} className="border-b border-border/50 last:border-0">
-              <td className="px-3 py-2 font-semibold text-inkSecondary">{label}</td>
+            <tr key={key} className="border-b last:border-0" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+              <td className="px-3 py-2 font-semibold" style={{ color: C_INK }}>{label}</td>
               {values.map((v, idx) => (
                 <td key={idx} className="px-3 py-2 text-center">
                   <span
@@ -138,7 +147,7 @@ function FairnessHeatmap({ modelName }: { modelName: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Authenticated image component (fetches via JWT then creates a blob URL)
+// Authenticated image component
 // ---------------------------------------------------------------------------
 
 function XaiFigure({ modelName, figure }: { modelName: string; figure: string }) {
@@ -165,14 +174,22 @@ function XaiFigure({ modelName, figure }: { modelName: string; figure: string })
 
   if (error) {
     return (
-      <div className="flex h-40 items-center justify-center rounded-xl bg-cardAlt text-xs text-mutedText">
+      <div
+        className="flex h-40 items-center justify-center rounded-xl border text-xs"
+        style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.02)", color: C_MUTED }}
+      >
         Figure unavailable
       </div>
     );
   }
 
   if (!src) {
-    return <div className="h-40 animate-pulse rounded-xl bg-cardAlt" />;
+    return (
+      <div
+        className="h-40 animate-pulse rounded-xl border"
+        style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.02)" }}
+      />
+    );
   }
 
   return (
@@ -194,30 +211,39 @@ function ModelCard({ model }: { model: XaiModelFigures }) {
   const meta = MODEL_DISPLAY[model.model_name];
   const Icon = meta?.icon ?? ScanSearch;
 
-  const sortedFigures = [...model.figures].sort(
-    (a, b) => {
-      const ai = FIGURE_ORDER.indexOf(a);
-      const bi = FIGURE_ORDER.indexOf(b);
-      return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
-    },
-  );
+  const sortedFigures = [...model.figures].sort((a, b) => {
+    const ai = FIGURE_ORDER.indexOf(a);
+    const bi = FIGURE_ORDER.indexOf(b);
+    return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+  });
 
   const hasFairness = model.has_fairness ?? false;
 
   return (
-    <Card className="overflow-hidden p-0">
+    <div
+      className="relative overflow-hidden rounded-2xl border"
+      style={{ background: C_SURFACE, borderColor: C_BORDER }}
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+
       {/* Header */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-cardAlt/40"
+        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition"
+        style={{ background: "transparent" }}
+        onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.02)")}
+        onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accentSoft text-ink">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+            style={{ background: meta?.bg ?? "rgba(229,195,142,0.08)", color: meta?.color ?? C_PRIMARY }}
+          >
             <Icon size={18} />
           </div>
           <div>
-            <p className="font-semibold text-white">{meta?.label ?? model.model_name}</p>
-            <p className="mt-0.5 text-xs text-mutedText">
+            <p className="font-semibold" style={{ color: C_INK }}>{meta?.label ?? model.model_name}</p>
+            <p className="mt-0.5 text-xs" style={{ color: C_MUTED }}>
               run {model.run_id.slice(0, 8)}&hellip;
             </p>
           </div>
@@ -225,26 +251,27 @@ function ModelCard({ model }: { model: XaiModelFigures }) {
         <div className="flex items-center gap-3">
           {meta && (
             <span
-              className={`hidden rounded-full border px-2.5 py-0.5 text-[10px] font-semibold sm:inline-flex ${meta.color}`}
+              className="hidden rounded-full border px-2.5 py-0.5 text-[10px] font-semibold sm:inline-flex"
+              style={{ borderColor: meta.borderColor, background: meta.bg, color: meta.color }}
             >
               {meta.badge}
             </span>
           )}
           <ChevronDown
             size={16}
-            className={`shrink-0 text-mutedText transition-transform ${open ? "rotate-180" : ""}`}
+            className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+            style={{ color: C_MUTED }}
           />
         </div>
       </button>
 
       {open && (
         <div className="space-y-5 px-5 pb-5">
-          {/* XAI figures grid */}
           {sortedFigures.length > 0 && (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {sortedFigures.map((fig) => (
                 <div key={fig} className="space-y-2">
-                  <p className="text-xs font-medium uppercase tracking-[0.18em] text-mutedText">
+                  <p className="text-xs font-medium uppercase tracking-[0.18em]" style={{ color: C_MUTED }}>
                     {FIGURE_LABELS[fig] ?? fig}
                   </p>
                   <XaiFigure modelName={model.model_name} figure={fig} />
@@ -253,20 +280,20 @@ function ModelCard({ model }: { model: XaiModelFigures }) {
             </div>
           )}
 
-          {/* Fairness heatmap */}
           {hasFairness && (
             <div className="space-y-3">
               <button
                 onClick={() => setFairnessOpen((v) => !v)}
                 className="flex w-full items-center gap-2 text-left"
               >
-                <Scale size={14} className="text-accent shrink-0" />
-                <span className="text-xs font-semibold uppercase tracking-[0.18em] text-inkSecondary">
+                <Scale size={14} style={{ color: C_PRIMARY }} className="shrink-0" />
+                <span className="text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: C_INK }}>
                   Fairness — Per-Class Metrics
                 </span>
                 <ChevronDown
                   size={13}
-                  className={`ml-auto text-mutedText transition-transform ${fairnessOpen ? "rotate-180" : ""}`}
+                  className={`ml-auto transition-transform ${fairnessOpen ? "rotate-180" : ""}`}
+                  style={{ color: C_MUTED }}
                 />
               </button>
               {fairnessOpen && <FairnessHeatmap modelName={model.model_name} />}
@@ -274,7 +301,7 @@ function ModelCard({ model }: { model: XaiModelFigures }) {
           )}
         </div>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -299,48 +326,71 @@ export function TrustworthyAiPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Trustworthy AI"
-        title="XAI Model Explainability"
-        description="SHAP attributions, feature importances, confusion matrices and performance curves — exported from the last MLflow training run for every model."
-      />
-
-      {/* TAI principles banner */}
-      <div className="grid gap-3 rounded-2xl border border-border bg-cardAlt/70 p-5 md:grid-cols-3">
-        {[
-          {
-            icon: ScanSearch,
-            title: "Transparency",
-            body: "Every prediction is grounded in SHAP-ranked feature attributions auditable by operators.",
-          },
-          {
-            icon: Scale,
-            title: "Fairness",
-            body: "Per-class precision · recall · F1 heatmaps expose differential performance across network slice types (eMBB / URLLC / mMTC), making bias explicit for SLA assurance decisions.",
-          },
-          {
-            icon: BarChart2,
-            title: "Accountability",
-            body: "All figures and fairness metrics are versioned inside MLflow and stored in MinIO — permanently tied to the exact training run that produced them.",
-          },
-        ].map(({ icon: Icon, title, body }) => (
-          <div key={title} className="flex gap-3">
-            <div className="mt-0.5 shrink-0 text-accent">
-              <Icon size={16} />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-white">{title}</p>
-              <p className="mt-1 text-xs leading-5 text-inkSecondary">{body}</p>
-            </div>
-          </div>
-        ))}
+    <div className="space-y-8">
+      {/* ── Header ── */}
+      <div
+        className="flex flex-col gap-4 border-b pb-6"
+        style={{ borderColor: C_BORDER }}
+      >
+        <p className="text-[11px] uppercase tracking-[0.28em]" style={{ color: C_SECONDARY }}>
+          Trustworthy AI
+        </p>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight" style={{ color: C_PRIMARY }}>
+          XAI Model Explainability
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm leading-6" style={{ color: C_MUTED }}>
+          SHAP attributions, feature importances, confusion matrices and performance curves — exported from the last
+          MLflow training run for every model.
+        </p>
       </div>
 
-      {/* Legend for fairness colours */}
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-cardAlt/50 px-4 py-2.5">
-        <Scale size={13} className="text-mutedText shrink-0" />
-        <span className="text-xs text-mutedText">Fairness heatmap colour scale:</span>
+      {/* ── TAI principles banner ── */}
+      <div
+        className="relative overflow-hidden rounded-2xl border p-5"
+        style={{ background: C_SURFACE, borderColor: C_BORDER }}
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+        <div className="grid gap-5 md:grid-cols-3">
+          {[
+            {
+              icon: ScanSearch,
+              title: "Transparency",
+              body: "Every prediction is grounded in SHAP-ranked feature attributions auditable by operators.",
+              color: C_PRIMARY,
+            },
+            {
+              icon: Scale,
+              title: "Fairness",
+              body: "Per-class precision · recall · F1 heatmaps expose differential performance across network slice types (eMBB / URLLC / mMTC).",
+              color: C_SECONDARY,
+            },
+            {
+              icon: BarChart2,
+              title: "Accountability",
+              body: "All figures and fairness metrics are versioned inside MLflow and stored in MinIO — permanently tied to the exact training run.",
+              color: "#86efac",
+            },
+          ].map(({ icon: Icon, title, body, color }) => (
+            <div key={title} className="flex gap-3">
+              <div className="mt-0.5 shrink-0" style={{ color }}>
+                <Icon size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold" style={{ color: C_INK }}>{title}</p>
+                <p className="mt-1 text-xs leading-5" style={{ color: C_MUTED }}>{body}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Fairness colour legend ── */}
+      <div
+        className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5"
+        style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.02)" }}
+      >
+        <Scale size={13} style={{ color: C_MUTED }} className="shrink-0" />
+        <span className="text-xs" style={{ color: C_MUTED }}>Fairness heatmap colour scale:</span>
         {[
           { label: "≥ 90 %", bg: metricColor(0.95) },
           { label: "70–89 %", bg: metricColor(0.75) },
@@ -349,16 +399,20 @@ export function TrustworthyAiPage() {
         ].map(({ label, bg }) => (
           <div key={label} className="flex items-center gap-1.5">
             <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: bg }} />
-            <span className="text-xs text-inkSecondary">{label}</span>
+            <span className="text-xs" style={{ color: C_INK }}>{label}</span>
           </div>
         ))}
       </div>
 
-      {/* Content */}
+      {/* ── Content ── */}
       {query.isLoading && (
         <div className="space-y-4">
           {[...Array(3)].map((_, i) => (
-            <div key={i} className="h-32 animate-pulse rounded-2xl border border-border bg-cardAlt" />
+            <div
+              key={i}
+              className="h-32 animate-pulse rounded-2xl border"
+              style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.02)" }}
+            />
           ))}
         </div>
       )}

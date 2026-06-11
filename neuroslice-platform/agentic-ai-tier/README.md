@@ -69,7 +69,7 @@ Both agents now query the live NeuroSlice data plane instead of mocked tool resp
 
 Raw telemetry is never passed directly to the LLM. The shared tool layer aggregates records in Python first, grouping by `slice_id`, `domain`, `entity_id`, `entity_type`, `slice_type`, and field. Returned evidence includes compact stats such as `count`, `min`, `max`, `mean`, `last`, `p95`, `trend`, `slope_simple`, `breach_count`, and first/last breach timestamps.
 
-The default analysis window is 30 minutes: `{"start":"-30m","stop":"now()"}`. This keeps qwen2.5:3b-instruct on a local 32k context focused on top breached KPIs, anomalous entities, active faults, Redis entity state, and AIOps outputs rather than thousands of raw field values.
+The default analysis window is 30 minutes: `{"start":"-30m","stop":"now()"}`. This keeps qwen2.5:7b-instruct on a local 32k context focused on top breached KPIs, anomalous entities, active faults, Redis entity state, and AIOps outputs rather than thousands of raw field values.
 
 ## Runtime Inputs and Contract
 

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Zap } from "lucide-react";
+import { RefreshCw, Zap } from "lucide-react";
 
 import { listControlActuations, type ControlActuation } from "@/api/controlApi";
 import { ACTION_TYPE_LABELS } from "@/pages/control/actions/shared";
 
 export default function SimulatedActuationsPage() {
-  const { data } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ["controls", "actuations"],
     queryFn: listControlActuations,
     refetchInterval: 8000,
@@ -21,6 +21,19 @@ export default function SimulatedActuationsPage() {
       </div>
 
       <div className="p-6">
+        {isLoading && (
+          <div className="flex h-24 items-center justify-center rounded-xl border border-white/5 bg-card">
+            <RefreshCw className="size-5 animate-spin text-slate-500" />
+          </div>
+        )}
+
+        {!isLoading && error && (
+          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">
+            Failed to load actuations. Is policy-control running?
+          </div>
+        )}
+
+        {!isLoading && !error && (
         <div className="overflow-x-auto rounded-xl border border-white/5 bg-card">
           <table className="w-full text-left text-xs text-slate-400">
             <thead className="border-b border-white/5 bg-black/20 text-[11px] font-medium uppercase text-slate-500">
@@ -50,6 +63,7 @@ export default function SimulatedActuationsPage() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
     </section>
   );

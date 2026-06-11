@@ -11,9 +11,7 @@ import {
 } from "lucide-react";
 
 import { createUser, deleteUser, getUsers, updateUser } from "@/api/authApi";
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -27,6 +25,14 @@ import type {
   User,
   UserRole,
 } from "@/types/auth";
+
+/* ─── colour tokens matching ORION HTML spec ─── */
+const C_PRIMARY   = "#E5C38E";
+const C_SECONDARY = "#AACBE5";
+const C_SURFACE   = "rgba(36,31,27,0.72)";
+const C_BORDER    = "rgba(255,255,255,0.06)";
+const C_MUTED     = "#998F82";
+const C_INK       = "#EBE0DA";
 
 const USERS_QUERY_KEY = ["admin", "users"] as const;
 
@@ -54,16 +60,30 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 }
 
 function RoleBadge({ role }: { role: UserRole }) {
-  const tone =
-    isManagerAdminRole(role)
-      ? "border-red-500/30 bg-red-500/10 text-red-200"
-      : role === "DATA_MLOPS_ENGINEER"
-        ? "border-violet-400/30 bg-violet-400/10 text-violet-100"
-        : "border-sky-400/30 bg-sky-400/10 text-sky-100";
+  const isAdmin = isManagerAdminRole(role);
+  const style = isAdmin
+    ? { borderColor: "rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.08)", color: "#fca5a5" }
+    : role === "DATA_MLOPS_ENGINEER"
+      ? { borderColor: "rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.08)", color: "#c4b5fd" }
+      : { borderColor: "rgba(170,203,229,0.3)", background: "rgba(170,203,229,0.08)", color: "#AACBE5" };
   return (
-    <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${tone}`}>
+    <span className="inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium" style={style}>
       {roleLabels[role]}
     </span>
+  );
+}
+
+function StatCard({ label, value, sub }: { label: string; value: number; sub: string }) {
+  return (
+    <div
+      className="relative overflow-hidden rounded-2xl border p-6"
+      style={{ background: C_SURFACE, borderColor: C_BORDER }}
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+      <p className="text-[11px] uppercase tracking-widest" style={{ color: C_MUTED }}>{label}</p>
+      <p className="mt-3 text-3xl font-semibold" style={{ color: C_INK }}>{value}</p>
+      <p className="mt-1 text-xs" style={{ color: C_MUTED }}>{sub}</p>
+    </div>
   );
 }
 
@@ -218,60 +238,79 @@ export function UsersManagementPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Admin console"
-        title="User management"
-        description="Provision platform access for NOC Operators and MLOps Engineers. Manager (Admin) accounts are protected in this interface."
-        actions={
-          <Button
-            type="button"
-            onClick={() => {
-              setIsFormOpen((value) => !value);
-              setFormError(null);
-            }}
-          >
-            {isFormOpen ? (
-              <>
-                <X size={16} />
-                Close form
-              </>
-            ) : (
-              <>
-                <UserPlus size={16} />
-                New user
-              </>
-            )}
-          </Button>
-        }
-      />
+    <div className="space-y-8">
+      {/* ── Header ── */}
+      <div
+        className="flex flex-col gap-4 border-b pb-6 md:flex-row md:items-end md:justify-between"
+        style={{ borderColor: C_BORDER }}
+      >
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.28em]" style={{ color: C_SECONDARY }}>
+            Admin console
+          </p>
+          <h1 className="mt-2 text-4xl font-semibold tracking-tight" style={{ color: C_PRIMARY }}>
+            User management
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6" style={{ color: C_MUTED }}>
+            Provision platform access for NOC Operators and MLOps Engineers. Manager (Admin) accounts are protected in
+            this interface.
+          </p>
+        </div>
+        <Button
+          type="button"
+          onClick={() => {
+            setIsFormOpen((value) => !value);
+            setFormError(null);
+          }}
+        >
+          {isFormOpen ? (
+            <>
+              <X size={16} />
+              Close form
+            </>
+          ) : (
+            <>
+              <UserPlus size={16} />
+              New user
+            </>
+          )}
+        </Button>
+      </div>
 
+      {/* ── Role counters ── */}
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {(Object.keys(totalsByRole) as ActorRole[]).map((role) => (
-          <Card key={role} className="p-5">
-            <p className="text-xs uppercase tracking-[0.24em] text-mutedText">{roleLabels[role]}</p>
-            <p className="mt-3 text-3xl font-semibold text-white">{totalsByRole[role]}</p>
-            <p className="mt-2 text-xs text-mutedText">
-              {role === "ADMIN"
-                ? "Managers with full administrator visibility"
-                : role === "NETWORK_OPERATOR"
-                  ? "NOC in operational supervision"
-                  : "MLOps focused on models and pipelines"}
-            </p>
-          </Card>
-        ))}
+        <StatCard
+          label={roleLabels["ADMIN"]}
+          value={totalsByRole.ADMIN}
+          sub="Managers with full administrator visibility"
+        />
+        <StatCard
+          label={roleLabels["NETWORK_OPERATOR"]}
+          value={totalsByRole.NETWORK_OPERATOR}
+          sub="NOC in operational supervision"
+        />
+        <StatCard
+          label={roleLabels["DATA_MLOPS_ENGINEER"]}
+          value={totalsByRole.DATA_MLOPS_ENGINEER}
+          sub="MLOps focused on models and pipelines"
+        />
       </section>
 
-      {isFormOpen ? (
-        <Card className="p-6">
-          <h3 className="text-lg font-semibold text-white">Create a new account</h3>
-          <p className="mt-2 text-sm text-mutedText">
-            The user can sign in immediately with the email and password you enter.
-            You can change the password later via "Reset".
+      {/* ── Create form ── */}
+      {isFormOpen && (
+        <div
+          className="relative overflow-hidden rounded-2xl border p-6"
+          style={{ background: C_SURFACE, borderColor: C_BORDER }}
+        >
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+          <h3 className="text-base font-semibold" style={{ color: C_INK }}>Create a new account</h3>
+          <p className="mt-2 text-sm" style={{ color: C_MUTED }}>
+            The user can sign in immediately with the email and password you enter. You can change the password later via
+            "Reset".
           </p>
           <form className="mt-5 grid gap-4 md:grid-cols-2" onSubmit={handleCreate}>
             <div>
-              <label className="mb-2 block text-sm text-slate-200" htmlFor="new_full_name">
+              <label className="mb-2 block text-sm" style={{ color: C_INK }} htmlFor="new_full_name">
                 Full name
               </label>
               <Input
@@ -282,7 +321,7 @@ export function UsersManagementPage() {
               />
             </div>
             <div>
-              <label className="mb-2 block text-sm text-slate-200" htmlFor="new_email">
+              <label className="mb-2 block text-sm" style={{ color: C_INK }} htmlFor="new_email">
                 Email
               </label>
               <Input
@@ -294,7 +333,7 @@ export function UsersManagementPage() {
               />
             </div>
             <div>
-              <label className="mb-2 block text-sm text-slate-200" htmlFor="new_role">
+              <label className="mb-2 block text-sm" style={{ color: C_INK }} htmlFor="new_role">
                 Role
               </label>
               <Select
@@ -312,7 +351,7 @@ export function UsersManagementPage() {
               </Select>
             </div>
             <div>
-              <label className="mb-2 block text-sm text-slate-200" htmlFor="new_password">
+              <label className="mb-2 block text-sm" style={{ color: C_INK }} htmlFor="new_password">
                 Initial password
               </label>
               <Input
@@ -324,11 +363,14 @@ export function UsersManagementPage() {
                 minLength={6}
               />
             </div>
-            {formError ? (
-              <div className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200 md:col-span-2">
+            {formError && (
+              <div
+                className="rounded-2xl border px-4 py-3 text-sm md:col-span-2"
+                style={{ borderColor: "rgba(248,113,113,0.2)", background: "rgba(248,113,113,0.08)", color: "#fca5a5" }}
+              >
                 {formError}
               </div>
-            ) : null}
+            )}
             <div className="flex gap-3 md:col-span-2">
               <Button type="submit" disabled={createMutation.isPending}>
                 {createMutation.isPending ? "Creating..." : "Create account"}
@@ -346,19 +388,24 @@ export function UsersManagementPage() {
               </Button>
             </div>
           </form>
-        </Card>
-      ) : null}
+        </div>
+      )}
 
-      <Card className="p-0">
-        <div className="border-b border-white/5 p-5">
-          <h3 className="text-lg font-semibold text-white">Provisioned accounts</h3>
-          <p className="mt-1 text-sm text-mutedText">
+      {/* ── Users table ── */}
+      <div
+        className="relative overflow-hidden rounded-2xl border"
+        style={{ background: C_SURFACE, borderColor: C_BORDER }}
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+        <div className="border-b p-5" style={{ borderColor: C_BORDER }}>
+          <h3 className="text-base font-semibold" style={{ color: C_INK }}>Provisioned accounts</h3>
+          <p className="mt-1 text-sm" style={{ color: C_MUTED }}>
             {users.length} account(s) registered on the platform.
           </p>
         </div>
 
         {usersQuery.isLoading ? (
-          <div className="p-6 text-sm text-mutedText">Loading users...</div>
+          <div className="p-6 text-sm" style={{ color: C_MUTED }}>Loading users…</div>
         ) : usersQuery.isError ? (
           <EmptyState
             title="List unavailable"
@@ -373,7 +420,10 @@ export function UsersManagementPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
-                <tr className="border-b border-white/5 text-xs uppercase tracking-[0.18em] text-mutedText">
+                <tr
+                  className="border-b text-[11px] uppercase tracking-[0.18em]"
+                  style={{ borderColor: C_BORDER, color: C_MUTED }}
+                >
                   <th className="px-5 py-4">User</th>
                   <th className="px-5 py-4">Role</th>
                   <th className="px-5 py-4">Status</th>
@@ -387,27 +437,28 @@ export function UsersManagementPage() {
                   return (
                     <tr
                       key={user.id}
-                      className="border-b border-white/5 text-slate-200 last:border-b-0"
+                      className="border-b last:border-b-0"
+                      style={{ borderColor: C_BORDER }}
                     >
                       <td className="px-5 py-4">
-                        <div className="font-medium text-white">{user.full_name}</div>
-                        <div className="text-xs text-mutedText">{user.email}</div>
+                        <div className="font-medium" style={{ color: C_INK }}>{user.full_name}</div>
+                        <div className="text-xs" style={{ color: C_MUTED }}>{user.email}</div>
                       </td>
                       <td className="px-5 py-4">
                         <RoleBadge role={user.role} />
                       </td>
                       <td className="px-5 py-4">
                         <span
-                          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs ${
+                          className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs"
+                          style={
                             user.is_active
-                              ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
-                              : "border-slate-500/30 bg-slate-500/10 text-slate-300"
-                          }`}
+                              ? { borderColor: "rgba(52,211,153,0.3)", background: "rgba(52,211,153,0.08)", color: "#86efac" }
+                              : { borderColor: C_BORDER, background: "rgba(255,255,255,0.04)", color: C_MUTED }
+                          }
                         >
                           <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              user.is_active ? "bg-emerald-300" : "bg-slate-400"
-                            }`}
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ background: user.is_active ? "#34d399" : C_MUTED }}
                           />
                           {user.is_active ? "Active" : "Disabled"}
                         </span>
@@ -481,34 +532,38 @@ export function UsersManagementPage() {
             </table>
           </div>
         )}
-      </Card>
+      </div>
 
-      {editingUser ? (
+      {/* ── Edit modal ── */}
+      {editingUser && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 backdrop-blur-sm"
+          style={{ background: "rgba(0,0,0,0.65)" }}
           role="dialog"
           aria-modal
         >
-          <Card className="w-full max-w-lg p-6">
+          <div
+            className="relative overflow-hidden rounded-2xl border w-full max-w-lg p-6"
+            style={{ background: "rgba(20,16,12,0.95)", borderColor: C_BORDER }}
+          >
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-[0.24em] text-mutedText">Edit</p>
-                <h3 className="mt-2 text-lg font-semibold text-white">{editingUser.email}</h3>
+                <p className="text-xs uppercase tracking-[0.24em]" style={{ color: C_MUTED }}>Edit</p>
+                <h3 className="mt-2 text-lg font-semibold" style={{ color: C_INK }}>{editingUser.email}</h3>
               </div>
               <button
                 type="button"
-                className="rounded-full border border-border bg-cardAlt/80 p-2 text-slate-200 transition hover:border-accent/40"
-                onClick={() => {
-                  setEditingUser(null);
-                  setEditError(null);
-                }}
+                className="rounded-full border p-2 transition"
+                style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.03)", color: C_INK }}
+                onClick={() => { setEditingUser(null); setEditError(null); }}
               >
                 <X size={16} />
               </button>
             </div>
             <form className="mt-5 space-y-4" onSubmit={handleEditSubmit}>
               <div>
-                <label className="mb-2 block text-sm text-slate-200" htmlFor="edit_full_name">
+                <label className="mb-2 block text-sm" style={{ color: C_INK }} htmlFor="edit_full_name">
                   Full name
                 </label>
                 <Input
@@ -521,7 +576,7 @@ export function UsersManagementPage() {
                 />
               </div>
               <div>
-                <label className="mb-2 block text-sm text-slate-200" htmlFor="edit_role">
+                <label className="mb-2 block text-sm" style={{ color: C_INK }} htmlFor="edit_role">
                   Role
                 </label>
                 <Select
@@ -541,11 +596,14 @@ export function UsersManagementPage() {
                   ))}
                 </Select>
               </div>
-              {editError ? (
-                <div className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+              {editError && (
+                <div
+                  className="rounded-2xl border px-4 py-3 text-sm"
+                  style={{ borderColor: "rgba(248,113,113,0.2)", background: "rgba(248,113,113,0.08)", color: "#fca5a5" }}
+                >
                   {editError}
                 </div>
-              ) : null}
+              )}
               <div className="flex gap-3">
                 <Button type="submit" disabled={updateMutation.isPending}>
                   {updateMutation.isPending ? "Saving..." : "Save"}
@@ -553,53 +611,51 @@ export function UsersManagementPage() {
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => {
-                    setEditingUser(null);
-                    setEditError(null);
-                  }}
+                  onClick={() => { setEditingUser(null); setEditError(null); }}
                 >
                   Cancel
                 </Button>
               </div>
             </form>
-          </Card>
+          </div>
         </div>
-      ) : null}
+      )}
 
-      {resetPasswordFor ? (
+      {/* ── Reset password modal ── */}
+      {resetPasswordFor && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 backdrop-blur-sm"
+          style={{ background: "rgba(0,0,0,0.65)" }}
           role="dialog"
           aria-modal
         >
-          <Card className="w-full max-w-md p-6">
+          <div
+            className="relative overflow-hidden rounded-2xl border w-full max-w-md p-6"
+            style={{ background: "rgba(20,16,12,0.95)", borderColor: C_BORDER }}
+          >
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-[0.24em] text-mutedText">
-                  Reset password
-                </p>
-                <h3 className="mt-2 text-lg font-semibold text-white">
+                <p className="text-xs uppercase tracking-[0.24em]" style={{ color: C_MUTED }}>Reset password</p>
+                <h3 className="mt-2 text-lg font-semibold" style={{ color: C_INK }}>
                   {resetPasswordFor.email}
                 </h3>
-                <p className="mt-2 text-sm text-mutedText">
-                  The new password replaces the current one. Share it securely with
-                  the user.
+                <p className="mt-2 text-sm" style={{ color: C_MUTED }}>
+                  The new password replaces the current one. Share it securely with the user.
                 </p>
               </div>
               <button
                 type="button"
-                className="rounded-full border border-border bg-cardAlt/80 p-2 text-slate-200 transition hover:border-accent/40"
-                onClick={() => {
-                  setResetPasswordFor(null);
-                  setResetError(null);
-                }}
+                className="rounded-full border p-2 transition"
+                style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.03)", color: C_INK }}
+                onClick={() => { setResetPasswordFor(null); setResetError(null); }}
               >
                 <X size={16} />
               </button>
             </div>
             <form className="mt-5 space-y-4" onSubmit={handleResetPassword}>
               <div>
-                <label className="mb-2 block text-sm text-slate-200" htmlFor="reset_password">
+                <label className="mb-2 block text-sm" style={{ color: C_INK }} htmlFor="reset_password">
                   New password
                 </label>
                 <Input
@@ -611,11 +667,14 @@ export function UsersManagementPage() {
                   required
                 />
               </div>
-              {resetError ? (
-                <div className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+              {resetError && (
+                <div
+                  className="rounded-2xl border px-4 py-3 text-sm"
+                  style={{ borderColor: "rgba(248,113,113,0.2)", background: "rgba(248,113,113,0.08)", color: "#fca5a5" }}
+                >
                   {resetError}
                 </div>
-              ) : null}
+              )}
               <div className="flex gap-3">
                 <Button type="submit" disabled={updateMutation.isPending}>
                   {updateMutation.isPending ? "Updating..." : "Confirm"}
@@ -623,18 +682,15 @@ export function UsersManagementPage() {
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => {
-                    setResetPasswordFor(null);
-                    setResetError(null);
-                  }}
+                  onClick={() => { setResetPasswordFor(null); setResetError(null); }}
                 >
                   Cancel
                 </Button>
               </div>
             </form>
-          </Card>
+          </div>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

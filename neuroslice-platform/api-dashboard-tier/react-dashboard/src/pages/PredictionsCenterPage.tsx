@@ -6,30 +6,71 @@ import { useAuth } from "@/hooks/useAuth";
 
 import { getNationalDashboard } from "@/api/dashboardApi";
 import { getPredictions, runPrediction } from "@/api/predictionApi";
-import { PageHeader } from "@/components/layout/page-header";
 import { PredictionsTable } from "@/components/tables/predictions-table";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { KpiCard } from "@/components/ui/kpi-card";
 import { Select } from "@/components/ui/select";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { formatNumber, formatPercent } from "@/lib/format";
 import type { PredictionResponse } from "@/types/prediction";
 import type { RiskLevel } from "@/types/shared";
 
+/* ─── colour tokens matching ORION HTML spec ─── */
+const C_PRIMARY   = "#E5C38E";
+const C_SECONDARY = "#AACBE5";
+const C_SURFACE   = "rgba(36,31,27,0.72)";
+const C_BORDER    = "rgba(255,255,255,0.06)";
+const C_MUTED     = "#998F82";
+const C_INK       = "#EBE0DA";
+
+const iconBg: Record<string, string> = {
+  accent:  "bg-amber-400/10 text-amber-300",
+  warning: "bg-orange-400/10 text-orange-300",
+  danger:  "bg-red-400/10 text-red-300",
+  neutral: "bg-white/5 text-white/40",
+};
+
+function StatCard({
+  label,
+  value,
+  sub,
+  icon,
+  tone = "neutral",
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  icon: React.ReactNode;
+  tone?: "accent" | "warning" | "danger" | "neutral";
+}) {
+  return (
+    <div
+      className="relative overflow-hidden rounded-2xl border p-6 flex flex-col justify-between"
+      style={{ background: C_SURFACE, borderColor: C_BORDER }}
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] uppercase tracking-widest" style={{ color: C_MUTED }}>{label}</p>
+          <p className="mt-3 text-3xl font-semibold" style={{ color: C_INK }}>{value}</p>
+          <p className="mt-1 text-xs" style={{ color: C_MUTED }}>{sub}</p>
+        </div>
+        <div className={`rounded-2xl p-3 ${iconBg[tone]}`}>{icon}</div>
+      </div>
+    </div>
+  );
+}
+
 type PredictionTab = "sla" | "congestion" | "anomaly";
 
 function sortPredictions(items: PredictionResponse[], tab: PredictionTab) {
   const copied = [...items];
-
   if (tab === "sla") {
     return copied.sort((left, right) => left.sla_score - right.sla_score);
   }
   if (tab === "congestion") {
     return copied.sort((left, right) => right.congestion_score - left.congestion_score);
   }
-
   return copied.sort((left, right) => right.anomaly_score - left.anomaly_score);
 }
 
@@ -37,7 +78,6 @@ export function PredictionsCenterPage() {
   usePageTitle("Simple predictions");
 
   const { user } = useAuth();
-  // Predictions are read-only for non-admin roles in the target RBAC model.
   const canRunPredictions = user?.role === "ADMIN" || user?.role === "NETWORK_MANAGER";
 
   const queryClient = useQueryClient();
@@ -83,7 +123,6 @@ export function PredictionsCenterPage() {
     const items = predictionsQuery.data?.items ?? [];
     const average = (selector: (item: PredictionResponse) => number) =>
       items.reduce((sum, item) => sum + selector(item), 0) / (items.length || 1);
-
     return {
       avgSla: average((item) => item.sla_score),
       avgCongestion: average((item) => item.congestion_score),
@@ -93,7 +132,14 @@ export function PredictionsCenterPage() {
   }, [predictionsQuery.data?.items]);
 
   if (predictionsQuery.isLoading) {
-    return <div className="py-10 text-sm text-mutedText">Loading predictions...</div>;
+    return (
+      <div className="flex items-center justify-center py-24">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-amber-400/20 border-t-amber-400" />
+          <p className="text-sm" style={{ color: C_MUTED }}>Loading predictions…</p>
+        </div>
+      </div>
+    );
   }
 
   if (predictionsQuery.isError) {
@@ -105,50 +151,64 @@ export function PredictionsCenterPage() {
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Predictive monitoring"
-        title="Simple predictions"
-        description="Quick view of automatic scores to help the operator prioritize sessions to monitor."
-        actions={
-          <>
-            <Select value={region} onChange={(event) => setRegion(event.target.value)}>
-              <option value="">All regions</option>
-              {regionsQuery.data?.regions.map((item) => (
-                <option key={item.region_id} value={item.code}>
-                  {item.name}
-                </option>
-              ))}
-            </Select>
-            <Select value={risk} onChange={(event) => setRisk(event.target.value as "" | RiskLevel)}>
-              <option value="">All risks</option>
-              <option value="LOW">LOW</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="HIGH">HIGH</option>
-              <option value="CRITICAL">CRITICAL</option>
-            </Select>
-            <Button variant="secondary" onClick={() => void predictionsQuery.refetch()}>
-              <RefreshCcw size={16} />
-              Refresh
-            </Button>
-          </>
-        }
-      />
+  const tabs = [
+    { key: "sla", label: "SLA", icon: Gauge },
+    { key: "congestion", label: "Congestion", icon: Waves },
+    { key: "anomaly", label: "Anomalies", icon: ShieldAlert },
+  ] as const;
 
+  return (
+    <div className="space-y-8">
+      {/* ── Header ── */}
+      <div
+        className="flex flex-col gap-4 border-b pb-6 md:flex-row md:items-end md:justify-between"
+        style={{ borderColor: C_BORDER }}
+      >
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.28em]" style={{ color: C_SECONDARY }}>
+            Predictive monitoring
+          </p>
+          <h1 className="mt-2 text-4xl font-semibold tracking-tight" style={{ color: C_PRIMARY }}>
+            Simple predictions
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6" style={{ color: C_MUTED }}>
+            Quick view of automatic scores to help the operator prioritize sessions to monitor.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Select value={region} onChange={(event) => setRegion(event.target.value)}>
+            <option value="">All regions</option>
+            {regionsQuery.data?.regions.map((item) => (
+              <option key={item.region_id} value={item.code}>
+                {item.name}
+              </option>
+            ))}
+          </Select>
+          <Select value={risk} onChange={(event) => setRisk(event.target.value as "" | RiskLevel)}>
+            <option value="">All risks</option>
+            <option value="LOW">LOW</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="HIGH">HIGH</option>
+            <option value="CRITICAL">CRITICAL</option>
+          </Select>
+          <Button variant="secondary" onClick={() => void predictionsQuery.refetch()}>
+            <RefreshCcw size={16} />
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {/* ── Tab selector ── */}
       <div className="flex flex-wrap gap-3">
-        {([
-          { key: "sla", label: "SLA", icon: Gauge },
-          { key: "congestion", label: "Congestion", icon: Waves },
-          { key: "anomaly", label: "Anomalies", icon: ShieldAlert },
-        ] as const).map((tab) => (
+        {tabs.map((tab) => (
           <button
             key={tab.key}
-            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm transition ${
+            className="inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-sm transition"
+            style={
               activeTab === tab.key
-                ? "border-accent bg-accent text-slate-950"
-                : "border-border bg-cardAlt/70 text-slate-200 hover:border-accent/30 hover:bg-card"
-            }`}
+                ? { borderColor: C_PRIMARY, background: "rgba(229,195,142,0.12)", color: C_PRIMARY }
+                : { borderColor: C_BORDER, background: "rgba(255,255,255,0.02)", color: C_MUTED }
+            }
             onClick={() => setActiveTab(tab.key)}
             type="button"
           >
@@ -158,34 +218,43 @@ export function PredictionsCenterPage() {
         ))}
       </div>
 
-      {message ? <Card className="px-4 py-3 text-sm text-slate-200">{message}</Card> : null}
+      {/* ── Message banner ── */}
+      {message && (
+        <div
+          className="rounded-2xl border px-4 py-3 text-sm"
+          style={{ borderColor: "rgba(229,195,142,0.2)", background: "rgba(229,195,142,0.06)", color: C_INK }}
+        >
+          {message}
+        </div>
+      )}
 
+      {/* ── KPI row ── */}
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          title="Average SLA"
+        <StatCard
+          label="Average SLA"
           value={formatPercent(stats.avgSla * 100)}
-          subtitle="On the current page"
+          sub="On the current page"
           icon={<Gauge size={20} />}
           tone="accent"
         />
-        <KpiCard
-          title="Average congestion"
+        <StatCard
+          label="Average congestion"
           value={formatPercent(stats.avgCongestion * 100)}
-          subtitle="Loaded sessions"
+          sub="Loaded sessions"
           icon={<Waves size={20} />}
           tone={stats.avgCongestion >= 0.6 ? "warning" : "neutral"}
         />
-        <KpiCard
-          title="Average anomaly"
+        <StatCard
+          label="Average anomaly"
           value={formatPercent(stats.avgAnomaly * 100)}
-          subtitle="Loaded sessions"
+          sub="Loaded sessions"
           icon={<ShieldAlert size={20} />}
           tone={stats.avgAnomaly >= 0.6 ? "danger" : "neutral"}
         />
-        <KpiCard
-          title="Sessions high risk"
+        <StatCard
+          label="Sessions high risk"
           value={formatNumber(stats.highRiskCount)}
-          subtitle="Critical or high scores"
+          sub="Critical or high scores"
           icon={<BarChart3 size={20} />}
           tone={stats.highRiskCount > 0 ? "danger" : "accent"}
         />
@@ -204,19 +273,28 @@ export function PredictionsCenterPage() {
               canRun={canRunPredictions}
             />
 
-            <Card className="p-5">
+            {/* Priority focus */}
+            <div
+              className="relative overflow-hidden rounded-2xl border p-6"
+              style={{ background: C_SURFACE, borderColor: C_BORDER }}
+            >
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
               <div className="mb-5">
-                <h3 className="text-lg font-semibold text-white">Priority focus</h3>
-                <p className="text-sm text-mutedText">
+                <h3 className="text-base font-semibold" style={{ color: C_INK }}>Priority focus</h3>
+                <p className="mt-1 text-xs" style={{ color: C_MUTED }}>
                   Most important sessions based on the active tab.
                 </p>
               </div>
               <div className="space-y-3">
                 {orderedPredictions.slice(0, 5).map((item) => (
-                  <div key={item.id} className="rounded-2xl border border-border bg-cardAlt/70 p-4">
-                    <div className="text-sm font-medium text-white">{item.session_code}</div>
-                    <div className="mt-1 text-xs text-mutedText">{item.region.name}</div>
-                    <div className="mt-3 text-sm text-slate-200">
+                  <div
+                    key={item.id}
+                    className="rounded-2xl border p-4"
+                    style={{ borderColor: C_BORDER, background: "rgba(255,255,255,0.02)" }}
+                  >
+                    <div className="text-sm font-medium" style={{ color: C_INK }}>{item.session_code}</div>
+                    <div className="mt-1 text-xs" style={{ color: C_MUTED }}>{item.region.name}</div>
+                    <div className="mt-3 text-sm" style={{ color: C_INK }}>
                       {activeTab === "sla" ? "SLA " : activeTab === "congestion" ? "Congestion " : "Anomaly "}
                       {activeTab === "sla"
                         ? formatPercent(item.sla_score * 100)
@@ -227,11 +305,16 @@ export function PredictionsCenterPage() {
                   </div>
                 ))}
               </div>
-            </Card>
+            </div>
           </section>
 
-          <Card className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
-            <div className="text-sm text-mutedText">
+          {/* Pagination */}
+          <div
+            className="relative overflow-hidden rounded-2xl border flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between"
+            style={{ background: C_SURFACE, borderColor: C_BORDER }}
+          >
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent" />
+            <div className="text-sm" style={{ color: C_MUTED }}>
               Page {predictionsQuery.data?.pagination.page} / {predictionsQuery.data?.pagination.total_pages} ·{" "}
               {formatNumber(predictionsQuery.data?.pagination.total ?? 0)} total predictions
             </div>
@@ -247,7 +330,7 @@ export function PredictionsCenterPage() {
                 Next
               </Button>
             </div>
-          </Card>
+          </div>
         </>
       ) : (
         <EmptyState

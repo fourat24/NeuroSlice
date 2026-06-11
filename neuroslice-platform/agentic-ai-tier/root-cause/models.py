@@ -70,3 +70,15 @@ class RCAErrorResponse(BaseModel):
     error: str
     message: str
     diagnostics: Optional[Dict[str, Any]] = None
+
+
+class ServiceHealthResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    service: str
+    ollama_ready: bool
+    redis_ready: bool
+    influx_ready: bool
+    model_ready: bool
+    error: Optional[str] = None
