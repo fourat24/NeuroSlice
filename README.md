@@ -1,22 +1,80 @@
-# Smart Slice 5G/6G
+# NeuroSlice — Real-time AIOps platform for 5G/6G network slicing
+
+> 🏆 **1st prize, ESPRIT "Bal des Projets"** · 📄 **Paper accepted at IEEE WiMob 2026** · 👥 Team project, PI 4DATA, ESPRIT (2025–2026)
+
+NeuroSlice is an end-to-end, event-driven **AIOps platform** for 5G/6G network slicing. It ingests network telemetry in real time, detects congestion, SLA risks and slice anomalies with ML models served in production, raises human-in-the-loop alerts, retrains models automatically when data drifts, and assists operators with **LLM agents** (root-cause analysis and copilot) running **100 % on-premise**.
+
+> ℹ️ The telemetry is **simulated** (Core, Edge and RAN simulators with a fault-injection engine), so the whole platform runs locally with Docker Compose.
+
+## 🎯 Key results (project report, simulated telemetry)
+
+| Component | Result |
+|---|---|
+| Congestion prediction (Bi-LSTM) | AUC-ROC **0.992** |
+| SLA-risk scoring (XGBoost) | AUC-ROC **0.889** |
+| Misrouting detection (modelling phase) | Accuracy **93.85 %** |
+| Real-time inference | FP16 **ONNX**, **< 100 ms** per prediction, hot reload of promoted models |
+| Continuous training | Drift-triggered retraining (Alibi Detect, MLflow, MinIO): reaction in **< 5 min** instead of 7 days with schedule-only retraining |
+| Root-cause analysis agent (LangChain + local Qwen 2.5) | Report in **310 s** vs ~**1,560 min** of manual investigation, on the simulated fault scenarios |
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    SIM["Simulation tier<br/>Core · Edge · RAN + fault engine"] --> ING["Ingestion tier<br/>VES & NETCONF adapters · normalizer"]
+    ING --> BUS[("Redis Streams · Kafka")]
+    BUS --> AIOPS["AIOps tier<br/>congestion · SLA · slice classification<br/>FP16 ONNX models"]
+    AIOPS --> CTRL["Control tier<br/>alert management · policy control<br/>(human-in-the-loop)"]
+    AIOPS --> AGENTS["Agentic AI tier<br/>RCA agent · Copilot<br/>LangChain + Ollama"]
+    CTRL --> API["API & dashboard tier<br/>BFF · auth · Kong · React"]
+    AGENTS --> API
+    AIOPS --> DRIFT["Drift monitors"]
+    DRIFT --> MLOPS["MLOps tier<br/>training · MLflow · MinIO<br/>ONNX export · promotion"]
+    MLOPS -->|promoted models| AIOPS
+    BUS -.-> OBS["Observability<br/>InfluxDB · Prometheus · Grafana · ELK"]
+```
+
+## 🛠️ Tech stack
+
+**Streaming & data:** Redis Streams, Kafka, InfluxDB, PostgreSQL · **ML / DL:** LightGBM, XGBoost, Bi-LSTM, scikit-learn · **Serving:** ONNX Runtime (FP16), FastAPI · **MLOps:** MLflow, MinIO, Alibi Detect, Makefile pipelines, GitHub Actions · **LLM agents:** LangChain, Ollama (Qwen 2.5) · **Platform:** Docker Compose, Kong, React · **Observability:** Prometheus, Grafana, ELK
+
+## 🚀 Quick start
+
+```bash
+cd neuroslice-platform/infrastructure
+docker compose up --build
+# Dashboard: http://localhost:5173  ·  API: http://localhost:8000  ·  Grafana: http://localhost:3000
+```
+
+More profiles (MLOps, drift detection) and all service URLs are listed in the technical documentation below.
+
+## 👥 Team
+
+Ahmed Bouhlel · Rayen Sebai · Mouhamed Dhia Chaouachi · **Fourat Hamdi** · Mouhamed Aziz Weslati · Mouhamed Aziz Boughanmi
+
+Group project of the PI DATA program (4th year, ESPRIT School of Engineering). The original team repository is [rayen-sebai-1/ESPRIT-PI-4DATA-2526-Smart-Slice-5G-6G](https://github.com/rayen-sebai-1/ESPRIT-PI-4DATA-2526-Smart-Slice-5G-6G); this copy keeps its full commit history.
+
+---
+
+## 📚 Technical documentation — Smart Slice 5G/6G
 
 Last verified: 2026-04-30.
 
 This repository contains the current NeuroSlice workspace: an end-to-end local 5G/6G network-slicing platform with simulation, ingestion, online AIOps, a dashboard/API stack, observability, agentic assistance services, and an offline MLOps project.
 
-## Scenario B Validation Scope (Current)
+### Scenario B Validation Scope (Current)
 
 - Active validation target: Docker Compose local PoC (`neuroslice-platform/infrastructure/docker-compose.yml`)
 - Explicitly out of scope in the current validation cycle: `agentic-ai-tier`
 - Explicitly deferred/future in current validation cycle: `misrouting-detector`
 - Agentic AI tier is implemented but excluded from current Scenario B validation scope.
 
-## Repository Layout
+### Repository Layout
 
 - `neuroslice-platform/`: runnable platform code, Docker Compose runtime, service tiers, and the MLOps project
 - `report/`: project report assets, including `Rapport_PI_modeling_phase.pdf`
 
-## Current Platform
+### Current Platform
 
 Implemented tiers:
 
@@ -29,7 +87,7 @@ Implemented tiers:
 - `infrastructure`: integrated Docker Compose runtime
 - `mlops-tier/batch-orchestrator`: preprocessing, training, MLflow, ONNX export, FP16 conversion, promotion, tests, and reports
 
-## Runtime Flow
+### Runtime Flow
 
 1. Simulators produce Core, Edge, and RAN telemetry.
 2. `adapter-ves` and `adapter-netconf` receive raw payloads and publish to `stream:raw.ves` and `stream:raw.netconf`.
@@ -46,7 +104,7 @@ Implemented tiers:
 13. `policy-control` converts unresolved alerts into operator-approved remediation recommendations and applies simulated Redis actuations.
 14. InfluxDB, Prometheus, and Grafana expose telemetry and runtime views.
 
-## Quick Start
+### Quick Start
 
 ```bash
 cd neuroslice-platform/infrastructure
@@ -74,7 +132,7 @@ cd neuroslice-platform/infrastructure
 docker compose --profile mlops --profile mlops-worker run --rm mlops-worker
 ```
 
-## Default URLs
+### Default URLs
 
 - Public API/BFF: `http://localhost:8000`
 - Auth/dashboard gateway: `http://localhost:8008`
@@ -105,7 +163,7 @@ Local development admin account:
 
 Change these defaults before using the stack outside local development.
 
-## Model Deployment Contract
+### Model Deployment Contract
 
 Training exports `model.onnx`, converts it to `model_fp16.onnx`, and promotes selected models into:
 
@@ -122,7 +180,7 @@ models/promoted/{model_name}/current/drift_feature_schema.json
 
 AIOps services mount `mlops-tier/batch-orchestrator/models` as `/mlops/models:ro` and load from the promoted `current/` directory. They poll metadata with `MODEL_POLL_INTERVAL_SEC` and reload ONNX Runtime sessions without container restarts.
 
-## Documentation Map
+### Documentation Map
 
 - Platform overview: `neuroslice-platform/README.md`
 - Infrastructure runtime: `neuroslice-platform/infrastructure/README.md`
@@ -137,12 +195,12 @@ AIOps services mount `mlops-tier/batch-orchestrator/models` as `/mlops/models:ro
 - Observability: `neuroslice-platform/infrastructure/observability/README.md`
 - Scenario B drift design: `neuroslice-platform/SCENARIO_B_DRIFT_DETECTION.md`
 
-## Runbook
+### Runbook
 
 - Scenario B runbook folder: `RUNBOOK/`
 - Start here: `RUNBOOK/00_OVERVIEW.md`
 
-## Contributors
+### Contributors
 
 - Ahmed Bouhlel
 - Rayen Sebai
